@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Argos — IP Reputation Checker</title>
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #0f1117;
+      color: #e2e8f0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 40px 20px;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 40px;
+    }
+
+    header h1 {
+      font-size: 2.2rem;
+      font-weight: 700;
+      letter-spacing: 2px;
+      color: #ffffff;
+    }
+
+    header h1 span { color: #6366f1; }
+
+    header p {
+      color: #94a3b8;
+      margin-top: 8px;
+      font-size: 0.95rem;
+    }
+
+    .search-box {
+      display: flex;
+      gap: 10px;
+      width: 100%;
+      max-width: 540px;
+      margin-bottom: 16px;
+    }
+
+    .search-box input {
+      flex: 1;
+      padding: 14px 18px;
+      border-radius: 10px;
+      border: 1px solid #2d3748;
+      background: #1a1f2e;
+      color: #e2e8f0;
+      font-size: 1rem;
+      outline: none;
+      transition: border 0.2s;
+    }
+
+    .search-box input:focus { border-color: #6366f1; }
+
+    .search-box button {
+      padding: 14px 24px;
+      border-radius: 10px;
+      border: none;
+      background: #6366f1;
+      color: white;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+
+    .search-box button:hover { background: #4f46e5; }
+    .search-box button:disabled { background: #3d3f6e; cursor: not-allowed; }
+
+    .turnstile-wrap {
+      margin-bottom: 24px;
+    }
+
+    .global-status {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 18px 28px;
+      border-radius: 14px;
+      margin-bottom: 28px;
+      width: 100%;
+      max-width: 720px;
+      font-size: 1.1rem;
+      font-weight: 600;
+    }
+
+    .global-status.green { background: #052e16; border: 1px solid #16a34a; color: #4ade80; }
+    .global-status.yellow { background: #1c1a07; border: 1px solid #ca8a04; color: #facc15; }
+    .global-status.red { background: #1f0707; border: 1px solid #dc2626; color: #f87171; }
+
+    .dot {
+      width: 18px; height: 18px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .dot.green { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
+    .dot.yellow { background: #eab308; box-shadow: 0 0 8px #eab308; }
+    .dot.red { background: #ef4444; box-shadow: 0 0 8px #ef4444; }
+
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      gap: 16px;
+      width: 100%;
+      max-width: 720px;
+    }
+
+    .card {
+      background: #1a1f2e;
+      border: 1px solid #2d3748;
+      border-radius: 12px;
+      padding: 18px 20px;
+      position: relative;
+      transition: border-color 0.2s;
+    }
+
+    .card:hover { border-color: #4a5568; }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+
+    .card-title {
+      font-weight: 600;
+      font-size: 0.95rem;
+      color: #cbd5e1;
+    }
+
+    .badge {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 20px;
+    }
+
+    .badge.green { background: #052e16; color: #4ade80; }
+    .badge.yellow { background: #1c1a07; color: #facc15; }
+    .badge.red { background: #1f0707; color: #f87171; }
+    .badge.unknown { background: #1a1f2e; color: #94a3b8; }
+
+    .card-detail {
+      font-size: 0.82rem;
+      color: #64748b;
+      margin-top: 4px;
+    }
+
+    .tooltip-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 18px; height: 18px;
+      border-radius: 50%;
+      background: #2d3748;
+      color: #94a3b8;
+      font-size: 0.7rem;
+      cursor: help;
+      margin-left: 6px;
+      position: relative;
+    }
+
+    .tooltip-icon:hover .tooltip-box { display: block; }
+
+    .tooltip-box {
+      display: none;
+      position: absolute;
+      bottom: 26px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #0f1117;
+      border: 1px solid #4a5568;
+      border-radius: 8px;
+      padding: 10px 14px;
+      width: 260px;
+      font-size: 0.78rem;
+      color: #cbd5e1;
+      line-height: 1.5;
+      z-index: 100;
+      text-align: left;
+      pointer-events: none;
+    }
+
+    .fp-note {
+      margin-top: 6px;
+      padding: 6px 10px;
+      background: #1e2535;
+      border-left: 3px solid #6366f1;
+      border-radius: 4px;
+      font-size: 0.75rem;
+      color: #94a3b8;
+      line-height: 1.4;
+    }
+
+    .export-btn {
+      margin-top: 28px;
+      padding: 12px 28px;
+      border-radius: 10px;
+      border: 1px solid #2d3748;
+      background: transparent;
+      color: #94a3b8;
+      font-size: 0.9rem;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .export-btn:hover { background: #1a1f2e; color: #e2e8f0; }
+
+    .hidden { display: none; }
+
+    #error-msg {
+      color: #f87171;
+      font-size: 0.9rem;
+      margin-bottom: 16px;
+    }
+
+    footer {
+      margin-top: 48px;
+      color: #334155;
+      font-size: 0.78rem;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>AR<span>G</span>OS</h1>
+    <p>IP Reputation & Email Deliverability Checker</p>
+  </header>
+
+  <div class="search-box">
+    <input type="text" id="ip-input" placeholder="Enter IP address (e.g. 192.0.2.1)" />
+    <button id="check-btn" onclick="runCheck()">Check</button>
+  </div>
+
+  <div class="turnstile-wrap">
+    <div class="cf-turnstile" data-sitekey="0x4AAAAAADhXG92aYP-Q8ZIG" data-callback="onTurnstileSuccess"></div>
+  </div>
+
+  <p id="error-msg" class="hidden"></p>
+
+  <div id="results" class="hidden">
+    <div id="global-status" class="global-status"></div>
+    <div class="cards" id="cards"></div>
+    <button class="export-btn" onclick="exportPDF()">⬇ Export as PDF</button>
+  </div>
+  <footer>Argos — Powered by AbuseIPDB, Spamhaus, Barracuda & SpamCop &nbsp;·&nbsp; A <a href="https://team360.cl" target="_blank" style="color:#6366f1;text-decoration:none;">Team360</a> product</footer>
+  <script>
+    let turnstileToken = null;
+
+    function onTurnstileSuccess(token) {
+      turnstileToken = token;
+    }
+
+    const TOOLTIPS = {
+      spamhaus: {
+        text: "Spamhaus ZEN combines SBL (spam sources), XBL (exploits/malware), and PBL (policy) lists. SBL and XBL listings are serious — most major mail servers will reject email from these IPs.",
+        fp: "Datacenter IPs (AWS, GCP, Azure) are often listed in PBL, which is a policy list — not a spam report. PBL listings are normal and removable by the IP owner."
+      },
+      barracuda: {
+        text: "Barracuda Reputation Block List is used by many corporate mail gateways. Listings here can cause significant delivery failures.",
+        fp: "If you recently acquired this IP, the previous owner may have caused the listing. Barracuda offers free delisting at barracudacentral.org."
+      },
+      spamcop: {
+        text: "SpamCop is a user-reported blacklist. Listings expire quickly (24-48h of inactivity) and tend to have a higher false positive rate.",
+        fp: "A SpamCop listing alone is not critical. It often reflects temporary activity and expires on its own."
+      },
+      ptr: {
+        text: "Reverse DNS (PTR record) maps an IP address back to a hostname. Most mail servers require a valid PTR to accept incoming email.",
+        fp: "PTR records are configured at the hosting provider level, not in your DNS panel. Contact your provider to set one up."
+      },
+      fcrdns: {
+        text: "Forward-Confirmed Reverse DNS verifies that the PTR hostname resolves back to the original IP. This two-way match improves trust and deliverability.",
+        fp: "Some providers set PTR records that don't match the forward DNS. This is a configuration issue, not necessarily a spam indicator."
+      },
+      abuseipdb: {
+        text: "AbuseIPDB aggregates crowd-sourced abuse reports. Score 0-10 is clean, 11-50 is moderate risk, above 50 is high risk.",
+        fp: "Scores under 25 may reflect reports from a previous IP owner. Always consider the usage type and ISP context."
+      }
+    };
+
+    function statusLabel(status) {
+      if (status === "green") return "Clean";
+      if (status === "yellow") return "Warning";
+      if (status === "red") return "Listed";
+      return "Unknown";
+    }
+
+    function globalLabel(status) {
+      if (status === "green") return "✓ This IP looks clean for email use";
+      if (status === "yellow") return "⚠ Some issues detected — review before using";
+      if (status === "red") return "✗ This IP has serious reputation issues";
+      return "Unknown";
+    }
+
+    function tooltipHTML(key) {
+      const t = TOOLTIPS[key];
+      return `
+        <span class="tooltip-icon">?
+          <span class="tooltip-box">
+            ${t.text}
+            <div class="fp-note">⚠ False positive note: ${t.fp}</div>
+          </span>
+        </span>`;
+    }
+
+    function buildCard(title, status, detail, tooltipKey) {
+      return `
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">${title}${tooltipHTML(tooltipKey)}</span>
+            <span class="badge ${status}">
+              <span class="dot ${status}"></span>
+              ${statusLabel(status)}
+            </span>
+          </div>
+          <div class="card-detail">${detail}</div>
+        </div>`;
+    }
+
+    function renderResults(data) {
+      const globalEl = document.getElementById("global-status");
+      globalEl.className = `global-status ${data.global_status}`;
+      globalEl.innerHTML = `<span class="dot ${data.global_status}"></span>${globalLabel(data.global_status)} — <span style="color:#94a3b8;font-weight:400">${data.ip}</span>`;
+
+      const cards = document.getElementById("cards");
+      cards.innerHTML = "";
+
+      // Spamhaus
+      const spamhausDetail = data.spamhaus.listed
+        ? `Listed in: ${data.spamhaus.lists.join(", ")}`
+        : "Not listed in Spamhaus ZEN";
+      cards.innerHTML += buildCard("Spamhaus ZEN", data.spamhaus.status, spamhausDetail, "spamhaus");
+
+      // Barracuda
+      const barracudaDetail = data.barracuda.listed
+        ? "Listed in Barracuda BRBL"
+        : "Not listed in Barracuda BRBL";
+      cards.innerHTML += buildCard("Barracuda BRBL", data.barracuda.status, barracudaDetail, "barracuda");
+
+      // SpamCop
+      const spamcopDetail = data.spamcop.listed
+        ? "Listed in SpamCop"
+        : "Not listed in SpamCop";
+      cards.innerHTML += buildCard("SpamCop", data.spamcop.status, spamcopDetail, "spamcop");
+
+      // PTR
+      const ptrDetail = data.ptr.hostname
+        ? `PTR: ${data.ptr.hostname}`
+        : "No PTR record found";
+      cards.innerHTML += buildCard("Reverse DNS (PTR)", data.ptr.status, ptrDetail, "ptr");
+
+      // FCrDNS
+      const fcrdnsDetail = data.fcrdns.confirmed
+        ? "Forward-confirmed — PTR matches forward DNS"
+        : "Not confirmed — forward DNS does not match";
+      cards.innerHTML += buildCard("FCrDNS", data.fcrdns.status, fcrdnsDetail, "fcrdns");
+
+      // AbuseIPDB
+      const abuseDetail = data.abuseipdb.score !== null
+        ? `Score: ${data.abuseipdb.score}/100 · ${data.abuseipdb.total_reports} reports · ${data.abuseipdb.isp} (${data.abuseipdb.country})`
+        : "Unable to fetch AbuseIPDB data";
+      cards.innerHTML += buildCard("AbuseIPDB", data.abuseipdb.status, abuseDetail, "abuseipdb");
+
+      // Port 25
+      cards.innerHTML += `
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Port 25 (SMTP)</span>
+            <span class="badge unknown"><span class="dot" style="background:#64748b"></span>Unavailable</span>
+          </div>
+          <div class="card-detail">Port 25 check unavailable from this server. <a href="https://mxtoolbox.com/SuperTool.aspx" target="_blank" style="color:#6366f1">Check via MXToolbox →</a></div>
+        </div>`;
+
+      document.getElementById("results").classList.remove("hidden");
+    }
+
+    function showError(msg) {
+      const el = document.getElementById("error-msg");
+      el.textContent = msg;
+      el.classList.remove("hidden");
+    }
+
+    function hideError() {
+      document.getElementById("error-msg").classList.add("hidden");
+    }
+
+    async function runCheck() {
+      hideError();
+      const ip = document.getElementById("ip-input").value.trim();
+
+      if (!ip) { showError("Please enter an IP address."); return; }
+      if (!turnstileToken) { showError("Please complete the bot verification."); return; }
+
+      const btn = document.getElementById("check-btn");
+      btn.disabled = true;
+      btn.textContent = "Checking...";
+
+      try {
+        const res = await fetch("/api/check", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ip, turnstile_token: turnstileToken })
+        });
+
+        if (!res.ok) {
+          const err = await res.json();
+          showError(err.detail || "Server error. Please try again.");
+          return;
+        }
+
+        const data = await res.json();
+        renderResults(data);
+
+      } catch (e) {
+        showError("Connection error. Please try again.");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Check";
+        turnstileToken = null;
+        if (window.turnstile) window.turnstile.reset();
+      }
+    }
+
+    function exportPDF() {
+      window.print();
+    }
+
+    document.getElementById("ip-input").addEventListener("keydown", e => {
+      if (e.key === "Enter") runCheck();
+    });
+  </script>
+</body>
+</html>
